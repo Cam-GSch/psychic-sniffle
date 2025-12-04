@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🤖 AI Chatbot Pro</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --text-color: #333333;
+            --chat-bg: #f8f9fa;
+            --user-bg: #007bff;
+            --user-text: #ffffff;
+            --bot-bg: #e9ecef;
+            --bot-text: #333333;
+            --input-bg: #ffffff;
+            --input-border: #ced4da;
+            --shadow: rgba(0,0,0,0.1);
+            --accent: #28a745;
+        }
+
+        .dark-mode {
+            --bg-color: #1a1a1a;
+            --text-color: #e0e0e0;
+            --chat-bg: #2d2d2d;
+            --user-bg: #0d6efd;
+            --user-text: #ffffff;
+            --bot-bg: #404040;
+            --bot-text: #e0e0e0;
+            --input-bg: #2d2d2d;
+            --input-border: #404040;
+            --shadow: rgba(0,0,0,0.3);
+            --accent: #20c997;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            line-height: 1.6;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            background-color: var(--bg-color);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px var(--shadow);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 90vh;
+        }
+
+        .header {
+            background: linear-gradient(135deg, var(--accent), #0d6efd);
+            color: white;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 50px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: rgba(255,255,255,0.3);
+            transform: translateY(-2px);
+        }
+
+        .btn i {
+            font-size: 0.9rem;
+        }
+
+        .chat-container {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background-color: var(--chat-bg);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .message {
+            max-width: 75%;
+            padding: 12px 18px;
+            border-radius: 18px;
+            position: relative;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .user-message {
+            align-self: flex-end;
+            background-color: var(--user-bg);
+            color: var(--user-text);
+            border-bottom-right-radius: 4px;
+        }
+
+        .bot-message {
+            align-self: flex-start;
+            background-color: var(--bot-bg);
+            color: var(--bot-text);
+            border-bottom-left-radius: 4px;
+        }
+
+        .message-header {
+            font-size: 0.8rem;
+            opacity: 0.8;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .memory-indicator {
+            font-size: 0.75rem;
+            color: var(--accent);
+            margin-top: 5px;
+            opacity: 0.7;
+        }
+
+        .input-area {
+            padding: 20px;
+            border-top: 1px solid var(--input-border);
+            background-color: var(--bg-color);
+            display: flex;
+            gap: 10px;
+        }
+
+        #messageInput {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid var(--input-border);
+            border-radius: 50px;
+            background-color: var(--input-bg);
+            color: var(--text-color);
+            font-size: 1rem;
+            outline: none;
+        }
+
+        #messageInput:focus {
+            border-color: var(--accent);
+        }
+
+        #sendBtn {
+            background: linear-gradient(135deg, var(--accent), #0d6efd);
+            color: white;
+            border: none;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: all 0.2s;
+        }
+
+        #sendBtn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        #sendBtn:active {
+            transform: scale(0.95);
+        }
+
+        .typing-indicator {
+            padding: 15px;
+            display: none;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .typing-dots {
+            display: flex;
+            gap: 5px;
+        }
+
+        .typing-dots span {
+            width: 8px;
+            height: 8px;
+            background-color: var(--accent);
+            border-radius: 50%;
+            animation: typing 1.4s infinite;
+        }
+
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typing {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-10px); }
+        }
+
+        .status-bar {
+            padding: 10px 20px;
+            background-color: var(--bg-color);
+            border-top: 1px solid var(--input-border);
+            font-size: 0.8rem;
+            display: flex;
+            justify-content: space-between;
+            opacity: 0.7;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                height: 95vh;
+                border-radius: 0;
+            }
+            .message {
+                max-width: 90%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fas fa-robot"></i> AI Chatbot Pro</h1>
+            <div class="controls">
+                <button class="btn" id="darkModeToggle">
+                    <i class="fas fa-moon"></i> Dark Mode
+                </button>
+                <button class="btn" id="clearMemoryBtn" title="Clear chat memory">
+                    <i class="fas fa-trash"></i> Clear Memory
+                </button>
+                <button class="btn" id="infoBtn" title="About this chatbot">
+                    <i class="fas fa-info-circle"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="chat-container" id="chatContainer">
+            <!-- Messages will appear here -->
+            <div class="message bot-message">
+                <div class="message-header">🤖 AI Assistant</div>
+                Hello! I'm an AI with memory. I'll remember our last 5 conversations. How can I help you today?
+            </div>
+        </div>
+
+        <div class="typing-indicator" id="typingIndicator">
+            <div class="typing-dots">
+                <span></span><span></span><span></span>
+            </div>
+            AI is thinking...
+        </div>
+
+        <div class="input-area">
+            <input type="text" 
+                   id="messageInput" 
+                   placeholder="Type your message here... (Press Enter to send)"
+                   autocomplete="off">
+            <button id="sendBtn">
+                <i class="fas fa-paper-plane"></i>
+            </button>
+        </div>
+
+        <div class="status-bar">
+            <span id="status">Ready • Memory: Active</span>
+            <span id="connectionStatus">Connected</span>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const CONFIG = {
+            BACKEND_URL: "https://YOUR-BACKEND-URL.onrender.com",
+            MAX_MESSAGES: 100,
+            SESSION_TIMEOUT: 30 * 60 * 1000 // 30 minutes
+        };
+
+        // State
+        let sessionId = localStorage.getItem('sessionId') || generateSessionId();
+        let isDarkMode = localStorage.getItem('darkMode') === 'true';
+        let messageCount = 0;
+
+        // DOM Elements
+        const chatContainer = document.getElementById('chatContainer');
+        const messageInput = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const darkModeToggle = document.getElementById('darkModeToggle');
+        const clearMemoryBtn = document.getElementById('clearMemoryBtn');
+        const typingIndicator = document.getElementById('typingIndicator');
+        const statusSpan = document.getElementById('status');
+        const connectionStatus = document.getElementById('connectionStatus');
+
+        // Initialize
+        function init() {
+            localStorage.setItem('sessionId', sessionId);
+            applyDarkMode();
+            setupEventListeners();
+            updateStatus();
+            
+            // Test backend connection
+            testBackendConnection();
+        }
+
+        function generateSessionId() {
+            return 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        }
+
+        function applyDarkMode() {
+            if (isDarkMode) {
+                document.body.classList.add('dark-mode');
+                darkModeToggle.innerHTML = '<i class="fas fa-sun"></i> Light Mode';
+            } else {
+                document.body.classList.remove('dark-mode');
+                darkModeToggle.innerHTML = '<i class="fas fa-moon"></i> Dark Mode';
+            }
+            localStorage.setItem('darkMode', isDarkMode);
+        }
+
+        function setupEventListeners() {
+            // Send message
+            sendBtn.addEventListener('click', sendMessage);
+            messageInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+
+            // Dark mode toggle
+            darkModeToggle.addEventListener('click', () => {
+                isDarkMode = !isDarkMode;
+                applyDarkMode();
+            });
+
+            // Clear memory
+            clearMemoryBtn.addEventListener('click', clearMemory);
+
+            // Info button
+            document.getElementById('infoBtn').addEventListener('click', () => {
+                addMessage("🤖 AI Chatbot Pro\n• GPT-2 Medium model\n• 5-message memory\n• Dark mode\n• Session persistence", "bot");
+            });
+        }
+
+        async function sendMessage() {
+            const message = messageInput.value.trim();
+            if (!message) return;
+
+            // Add user message to UI
+            addMessage(message, "user");
+            messageInput.value = "";
+            messageInput.disabled = true;
+            sendBtn.disabled = true;
+
+            // Show typing indicator
+            typingIndicator.style.display = 'flex';
+
+            try {
+                // Send to backend
+                const response = await fetch(`${CONFIG.BACKEND_URL}/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: message,
+                        session_id: sessionId
+                    })
+                });
+
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+                const data = await response.json();
+                
+                // Add AI response to UI
+                addMessage(data.reply, "bot", data.memory_length);
+
+                // Update status
+                messageCount++;
+                updateStatus(data.memory_length);
+
+                // Auto-scroll to bottom
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            } catch (error) {
+                console.error('Error:', error);
+                addMessage("Sorry, I'm having trouble connecting to the AI service. Please try again.", "bot");
+                connectionStatus.textContent = "Connection Error";
+                connectionStatus.style.color = "#dc3545";
+            } finally {
+                // Reset UI
+                typingIndicator.style.display = 'none';
+                messageInput.disabled = false;
+                sendBtn.disabled = false;
+                messageInput.focus();
+            }
+        }
+
+        function addMessage(text, sender, memoryLength = null) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}-message`;
+            
+            const now = new Date();
+            const timeString = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            
+            let headerHtml = '';
+            if (sender === 'user') {
+                headerHtml = `<div class="message-header">👤 You • ${timeString}</div>`;
+            } else {
+                headerHtml = `<div class="message-header">🤖 AI • ${timeString}</div>`;
+            }
+            
+            messageDiv.innerHTML = headerHtml + text;
+            
+            if (memoryLength && sender === 'bot') {
+                const memoryIndicator = document.createElement('div');
+                memoryIndicator.className = 'memory-indicator';
+                memoryIndicator.textContent = `Memory: ${memoryLength} messages stored`;
+                messageDiv.appendChild(memoryIndicator);
+            }
+            
+            chatContainer.appendChild(messageDiv);
+            
+            // Auto-scroll
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        async function clearMemory() {
+            if (!confirm("Clear all chat memory? The AI will forget our conversation.")) return;
+            
+            try {
+                await fetch(`${CONFIG.BACKEND_URL}/clear_memory`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session_id: sessionId })
+                });
+                
+                // Clear local messages (except the first bot message)
+                const messages = chatContainer.querySelectorAll('.message');
+                messages.forEach((msg, index) => {
+                    if (index > 0) msg.remove(); // Keep first welcome message
+                });
+                
+                // Create new session
+                sessionId = generateSessionId();
+                localStorage.setItem('sessionId', sessionId);
+                messageCount = 0;
+                
+                addMessage("Memory cleared! Starting fresh conversation.", "bot");
+                updateStatus();
+                
+            } catch (error) {
+                console.error('Error clearing memory:', error);
+                addMessage("Failed to clear memory. Please try again.", "bot");
+            }
+        }
+
+        function updateStatus(memoryLength = null) {
+            let statusText = `Ready • Messages: ${messageCount}`;
+            if (memoryLength) {
+                statusText += ` • Memory: ${memoryLength} stored`;
+            }
+            statusSpan.textContent = statusText;
+        }
+
+        async function testBackendConnection() {
+            try {
+                const response = await fetch(CONFIG.BACKEND_URL);
+                if (response.ok) {
+                    connectionStatus.textContent = "Connected";
+                    connectionStatus.style.color = "#28a745";
+                } else {
+                    throw new Error('Backend not responding');
+                }
+            } catch (error) {
+                connectionStatus.textContent = "Backend Offline";
+                connectionStatus.style.color = "#dc3545";
+                addMessage("⚠️ Backend server is offline. Please check your Render deployment.", "bot");
+            }
+        }
+
+        // Initialize the app
+        init();
+    </script>
+</body>
+</html>
