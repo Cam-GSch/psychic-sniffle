@@ -18,6 +18,9 @@
             --input-border: #ced4da;
             --shadow: rgba(0,0,0,0.1);
             --accent: #28a745;
+            --error-color: #dc3545;
+            --success-color: #28a745;
+            --warning-color: #ffc107;
         }
 
         .dark-mode {
@@ -32,6 +35,9 @@
             --input-border: #404040;
             --shadow: rgba(0,0,0,0.3);
             --accent: #20c997;
+            --error-color: #ff6b6b;
+            --success-color: #51cf66;
+            --warning-color: #ffd43b;
         }
 
         * {
@@ -205,11 +211,18 @@
             transform: scale(0.95);
         }
 
+        #sendBtn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
         .typing-indicator {
             padding: 15px;
             display: none;
             align-items: center;
             gap: 10px;
+            color: var(--accent);
         }
 
         .typing-dots {
@@ -243,6 +256,32 @@
             opacity: 0.7;
         }
 
+        .connection-good {
+            color: var(--success-color);
+        }
+
+        .connection-warning {
+            color: var(--warning-color);
+        }
+
+        .connection-error {
+            color: var(--error-color);
+        }
+
+        .welcome-message {
+            text-align: center;
+            padding: 20px;
+            opacity: 0.8;
+        }
+
+        .error-message {
+            background-color: rgba(220, 53, 69, 0.1);
+            border-left: 4px solid var(--error-color);
+            padding: 10px;
+            margin: 10px;
+            border-radius: 4px;
+        }
+
         @media (max-width: 600px) {
             .container {
                 height: 95vh;
@@ -251,6 +290,23 @@
             .message {
                 max-width: 90%;
             }
+            .controls {
+                flex-direction: column;
+                gap: 5px;
+            }
+            .btn {
+                padding: 6px 10px;
+                font-size: 0.9rem;
+            }
+        }
+
+        .system-message {
+            background-color: rgba(108, 117, 125, 0.1);
+            border-left: 4px solid #6c757d;
+            padding: 10px;
+            margin: 10px;
+            border-radius: 4px;
+            font-style: italic;
         }
     </style>
 </head>
@@ -266,16 +322,16 @@
                     <i class="fas fa-trash"></i> Clear Memory
                 </button>
                 <button class="btn" id="infoBtn" title="About this chatbot">
-                    <i class="fas fa-info-circle"></i>
+                    <i class="fas fa-info-circle"></i> Info
                 </button>
             </div>
         </div>
 
         <div class="chat-container" id="chatContainer">
-            <!-- Messages will appear here -->
             <div class="message bot-message">
                 <div class="message-header">🤖 AI Assistant</div>
-                Hello! I'm an AI with memory. I'll remember our last 5 conversations. How can I help you today?
+                Hello! I'm an AI chatbot with memory. I can remember our conversation history. What would you like to talk about?
+                <div class="memory-indicator">Memory: Ready to store conversation</div>
             </div>
         </div>
 
@@ -290,141 +346,160 @@
             <input type="text" 
                    id="messageInput" 
                    placeholder="Type your message here... (Press Enter to send)"
-                   autocomplete="off">
+                   autocomplete="off"
+                   autofocus>
             <button id="sendBtn">
                 <i class="fas fa-paper-plane"></i>
             </button>
         </div>
 
         <div class="status-bar">
-            <span id="status">Ready • Memory: Active</span>
-            <span id="connectionStatus">Connected</span>
+            <span id="status">Ready to chat • Memory: Active</span>
+            <span id="connectionStatus" class="connection-good">
+                <i class="fas fa-circle"></i> Checking connection...
+            </span>
         </div>
     </div>
 
     <script>
-        // Configuration
+        // ============================================
+        // ⚠️ REPLACE THIS URL WITH YOUR RENDER URL ⚠️
+        // ============================================
+        const BACKEND_URL = "ai-chatbot-pro-t6bd.onrender.com"
+        // Example: "https://ai-chatbot-pro.onrender.com"
+        // ============================================
+
         const CONFIG = {
-            BACKEND_URL: "https://YOUR-BACKEND-URL.onrender.com",
+            BACKEND_URL: BACKEND_URL.startsWith('http') ? BACKEND_URL : `https://${BACKEND_URL}`,
+            ENDPOINTS: {
+                CHAT: "/chat",
+                HEALTH: "/",
+                CLEAR_MEMORY: "/clear_memory"
+            },
             MAX_MESSAGES: 100,
-            SESSION_TIMEOUT: 30 * 60 * 1000 // 30 minutes
+            SESSION_TIMEOUT: 30 * 60 * 1000,
+            TYPING_DELAY: 500,
+            AUTO_RECONNECT: true,
+            RECONNECT_DELAY: 5000
         };
 
-        // State
-        let sessionId = localStorage.getItem('sessionId') || generateSessionId();
-        let isDarkMode = localStorage.getItem('darkMode') === 'true';
-        let messageCount = 0;
+        const AppState = {
+            sessionId: localStorage.getItem('sessionId') || 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+            isDarkMode: localStorage.getItem('darkMode') === 'true',
+            messageCount: 0,
+            isConnected: false,
+            connectionRetries: 0,
+            maxRetries: 3
+        };
 
-        // DOM Elements
-        const chatContainer = document.getElementById('chatContainer');
-        const messageInput = document.getElementById('messageInput');
-        const sendBtn = document.getElementById('sendBtn');
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const clearMemoryBtn = document.getElementById('clearMemoryBtn');
-        const typingIndicator = document.getElementById('typingIndicator');
-        const statusSpan = document.getElementById('status');
-        const connectionStatus = document.getElementById('connectionStatus');
+        const elements = {
+            chatContainer: document.getElementById('chatContainer'),
+            messageInput: document.getElementById('messageInput'),
+            sendBtn: document.getElementById('sendBtn'),
+            darkModeToggle: document.getElementById('darkModeToggle'),
+            clearMemoryBtn: document.getElementById('clearMemoryBtn'),
+            infoBtn: document.getElementById('infoBtn'),
+            typingIndicator: document.getElementById('typingIndicator'),
+            statusSpan: document.getElementById('status'),
+            connectionStatus: document.getElementById('connectionStatus')
+        };
 
-        // Initialize
-        function init() {
-            localStorage.setItem('sessionId', sessionId);
+        function initApp() {
+            console.log('Backend URL:', CONFIG.BACKEND_URL);
             applyDarkMode();
             setupEventListeners();
             updateStatus();
-            
-            // Test backend connection
+            localStorage.setItem('sessionId', AppState.sessionId);
             testBackendConnection();
-        }
-
-        function generateSessionId() {
-            return 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            elements.messageInput.focus();
         }
 
         function applyDarkMode() {
-            if (isDarkMode) {
+            if (AppState.isDarkMode) {
                 document.body.classList.add('dark-mode');
-                darkModeToggle.innerHTML = '<i class="fas fa-sun"></i> Light Mode';
+                elements.darkModeToggle.innerHTML = '<i class="fas fa-sun"></i> Light Mode';
             } else {
                 document.body.classList.remove('dark-mode');
-                darkModeToggle.innerHTML = '<i class="fas fa-moon"></i> Dark Mode';
+                elements.darkModeToggle.innerHTML = '<i class="fas fa-moon"></i> Dark Mode';
             }
-            localStorage.setItem('darkMode', isDarkMode);
+            localStorage.setItem('darkMode', AppState.isDarkMode);
         }
 
         function setupEventListeners() {
-            // Send message
-            sendBtn.addEventListener('click', sendMessage);
-            messageInput.addEventListener('keypress', (e) => {
+            elements.sendBtn.addEventListener('click', sendMessage);
+            elements.messageInput.addEventListener('keypress', (e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     sendMessage();
                 }
             });
 
-            // Dark mode toggle
-            darkModeToggle.addEventListener('click', () => {
-                isDarkMode = !isDarkMode;
+            elements.darkModeToggle.addEventListener('click', () => {
+                AppState.isDarkMode = !AppState.isDarkMode;
                 applyDarkMode();
             });
 
-            // Clear memory
-            clearMemoryBtn.addEventListener('click', clearMemory);
+            elements.clearMemoryBtn.addEventListener('click', clearMemory);
 
-            // Info button
-            document.getElementById('infoBtn').addEventListener('click', () => {
-                addMessage("🤖 AI Chatbot Pro\n• GPT-2 Medium model\n• 5-message memory\n• Dark mode\n• Session persistence", "bot");
+            elements.infoBtn.addEventListener('click', () => {
+                const infoMessage = `🤖 AI Chatbot Pro v1.0<br>• Backend: ${CONFIG.BACKEND_URL}<br>• Session: ${AppState.sessionId.substring(0, 20)}...<br>• Messages: ${AppState.messageCount}<br>• Status: ${AppState.isConnected ? 'Connected' : 'Disconnected'}`;
+                addMessage(infoMessage, 'bot');
             });
         }
 
         async function sendMessage() {
-            const message = messageInput.value.trim();
+            const message = elements.messageInput.value.trim();
             if (!message) return;
 
-            // Add user message to UI
-            addMessage(message, "user");
-            messageInput.value = "";
-            messageInput.disabled = true;
-            sendBtn.disabled = true;
+            addMessage(message, 'user');
+            elements.messageInput.value = '';
+            elements.messageInput.disabled = true;
+            elements.sendBtn.disabled = true;
 
-            // Show typing indicator
-            typingIndicator.style.display = 'flex';
+            const typingTimeout = setTimeout(() => {
+                elements.typingIndicator.style.display = 'flex';
+            }, CONFIG.TYPING_DELAY);
 
             try {
-                // Send to backend
-                const response = await fetch(`${CONFIG.BACKEND_URL}/chat`, {
+                const response = await fetch(`${CONFIG.BACKEND_URL}${CONFIG.ENDPOINTS.CHAT}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         message: message,
-                        session_id: sessionId
-                    })
+                        session_id: AppState.sessionId
+                    }),
+                    signal: AbortSignal.timeout(30000)
                 });
+
+                clearTimeout(typingTimeout);
+                elements.typingIndicator.style.display = 'none';
 
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
                 const data = await response.json();
-                
-                // Add AI response to UI
-                addMessage(data.reply, "bot", data.memory_length);
+                addMessage(data.reply || 'No response', 'bot', data.memory_length);
+                AppState.messageCount++;
+                updateStatus(data.memory_length || 0);
 
-                // Update status
-                messageCount++;
-                updateStatus(data.memory_length);
-
-                // Auto-scroll to bottom
-                chatContainer.scrollTop = chatContainer.scrollHeight;
+                if (!AppState.isConnected) {
+                    AppState.isConnected = true;
+                    updateConnectionStatus('good', 'Connected');
+                }
 
             } catch (error) {
-                console.error('Error:', error);
-                addMessage("Sorry, I'm having trouble connecting to the AI service. Please try again.", "bot");
-                connectionStatus.textContent = "Connection Error";
-                connectionStatus.style.color = "#dc3545";
+                clearTimeout(typingTimeout);
+                elements.typingIndicator.style.display = 'none';
+                addMessage(`Error: ${error.message}. Check if backend is running at ${CONFIG.BACKEND_URL}`, 'bot');
+                updateConnectionStatus('error', 'Connection Failed');
+                
+                if (CONFIG.AUTO_RECONNECT && AppState.connectionRetries < AppState.maxRetries) {
+                    AppState.connectionRetries++;
+                    setTimeout(testBackendConnection, CONFIG.RECONNECT_DELAY);
+                }
             } finally {
-                // Reset UI
-                typingIndicator.style.display = 'none';
-                messageInput.disabled = false;
-                sendBtn.disabled = false;
-                messageInput.focus();
+                elements.messageInput.disabled = false;
+                elements.sendBtn.disabled = false;
+                elements.messageInput.focus();
             }
         }
 
@@ -432,8 +507,7 @@
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${sender}-message`;
             
-            const now = new Date();
-            const timeString = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             
             let headerHtml = '';
             if (sender === 'user') {
@@ -447,72 +521,84 @@
             if (memoryLength && sender === 'bot') {
                 const memoryIndicator = document.createElement('div');
                 memoryIndicator.className = 'memory-indicator';
-                memoryIndicator.textContent = `Memory: ${memoryLength} messages stored`;
+                memoryIndicator.textContent = `Memory: ${memoryLength} messages`;
                 messageDiv.appendChild(memoryIndicator);
             }
             
-            chatContainer.appendChild(messageDiv);
-            
-            // Auto-scroll
-            chatContainer.scrollTop = chatContainer.scrollHeight;
-        }
-
-        async function clearMemory() {
-            if (!confirm("Clear all chat memory? The AI will forget our conversation.")) return;
-            
-            try {
-                await fetch(`${CONFIG.BACKEND_URL}/clear_memory`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ session_id: sessionId })
-                });
-                
-                // Clear local messages (except the first bot message)
-                const messages = chatContainer.querySelectorAll('.message');
-                messages.forEach((msg, index) => {
-                    if (index > 0) msg.remove(); // Keep first welcome message
-                });
-                
-                // Create new session
-                sessionId = generateSessionId();
-                localStorage.setItem('sessionId', sessionId);
-                messageCount = 0;
-                
-                addMessage("Memory cleared! Starting fresh conversation.", "bot");
-                updateStatus();
-                
-            } catch (error) {
-                console.error('Error clearing memory:', error);
-                addMessage("Failed to clear memory. Please try again.", "bot");
-            }
-        }
-
-        function updateStatus(memoryLength = null) {
-            let statusText = `Ready • Messages: ${messageCount}`;
-            if (memoryLength) {
-                statusText += ` • Memory: ${memoryLength} stored`;
-            }
-            statusSpan.textContent = statusText;
+            elements.chatContainer.appendChild(messageDiv);
+            elements.chatContainer.scrollTop = elements.chatContainer.scrollHeight;
         }
 
         async function testBackendConnection() {
             try {
-                const response = await fetch(CONFIG.BACKEND_URL);
+                updateConnectionStatus('warning', 'Testing...');
+                const response = await fetch(CONFIG.BACKEND_URL, { signal: AbortSignal.timeout(5000) });
+                
                 if (response.ok) {
-                    connectionStatus.textContent = "Connected";
-                    connectionStatus.style.color = "#28a745";
+                    AppState.isConnected = true;
+                    AppState.connectionRetries = 0;
+                    updateConnectionStatus('good', 'Connected');
+                    addSystemMessage('✅ Backend connected successfully!');
                 } else {
-                    throw new Error('Backend not responding');
+                    throw new Error(`Status: ${response.status}`);
                 }
             } catch (error) {
-                connectionStatus.textContent = "Backend Offline";
-                connectionStatus.style.color = "#dc3545";
-                addMessage("⚠️ Backend server is offline. Please check your Render deployment.", "bot");
+                AppState.isConnected = false;
+                updateConnectionStatus('error', 'Offline');
+                addSystemMessage(`❌ Backend offline. Make sure it's running at ${CONFIG.BACKEND_URL}`, 'error');
+                
+                if (CONFIG.AUTO_RECONNECT && AppState.connectionRetries < AppState.maxRetries) {
+                    AppState.connectionRetries++;
+                    setTimeout(testBackendConnection, CONFIG.RECONNECT_DELAY);
+                }
             }
         }
 
-        // Initialize the app
-        init();
+        function updateConnectionStatus(status, message) {
+            elements.connectionStatus.className = `connection-${status}`;
+            elements.connectionStatus.innerHTML = `<i class="fas fa-circle"></i> ${message}`;
+        }
+
+        function addSystemMessage(text, type = 'info') {
+            const systemDiv = document.createElement('div');
+            systemDiv.className = type === 'error' ? 'error-message' : 'system-message';
+            systemDiv.innerHTML = `<i class="fas fa-${type === 'error' ? 'exclamation-triangle' : 'info-circle'}"></i> ${text}`;
+            elements.chatContainer.appendChild(systemDiv);
+            elements.chatContainer.scrollTop = elements.chatContainer.scrollHeight;
+        }
+
+        async function clearMemory() {
+            if (!confirm("Clear all chat memory?")) return;
+            
+            try {
+                await fetch(`${CONFIG.BACKEND_URL}${CONFIG.ENDPOINTS.CLEAR_MEMORY}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session_id: AppState.sessionId })
+                });
+                
+                const messages = elements.chatContainer.querySelectorAll('.message, .system-message, .error-message');
+                messages.forEach((msg, index) => index > 0 && msg.remove());
+                
+                AppState.sessionId = 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+                localStorage.setItem('sessionId', AppState.sessionId);
+                AppState.messageCount = 0;
+                
+                addSystemMessage('Memory cleared! Fresh conversation started.');
+                updateStatus(0);
+                
+            } catch (error) {
+                addSystemMessage('Failed to clear backend memory.', 'error');
+            }
+        }
+
+        function updateStatus(memoryLength = null) {
+            let statusText = `Messages: ${AppState.messageCount}`;
+            if (memoryLength !== null) statusText += ` • Memory: ${memoryLength}`;
+            elements.statusSpan.textContent = statusText;
+        }
+
+        document.addEventListener('DOMContentLoaded', initApp);
     </script>
 </body>
 </html>
